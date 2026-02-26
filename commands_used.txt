@@ -1,0 +1,118 @@
+ku create ns development
+ku create ns production
+kubens
+ku get ns
+cd /tmp
+nano ca.crt
+nano ca.key
+openssl genrsa -out user1.key 2048
+openssl req -new -key user1.key -out user1.csr -subj "/CN=user1/O=development"
+openssl x509 -req -in user1.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out user1.crt -days 365
+
+openssl genrsa -out user2.key 2048
+openssl req -new -key user2.key -out user2.csr -subj "/CN=user2/O=production"
+openssl x509 -req -in user2.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out user2.crt -days 365
+cat user1.crt 
+cat user1.key 
+cat user2.crt 
+cat user2.key 
+cd ~/.kube/
+cat config 
+cd /tmp
+echo '
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: user1-role
+  namespace: development
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io"] # "" indicates the core API group for each use '' not "".
+    resources:
+      ["pods", "deployments", "replicasets", "nodes", "ingress", "services"]
+    verbs: ["get", "update", "list", "create", "delete"]
+---
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: user2-role
+  namespace: production
+rules:
+  - apiGroups: ["", "apps", "networking.k8s.io"] # "" indicates the core API group for each use '' not "".
+    resources:
+      ["pods", "deployments", "replicasets", "nodes", "ingress", "services"]
+    verbs: ["get", "update", "list", "create", "delete"]' | ku apply -f -
+ku get roles
+ku get roles -n development
+ku get roles -n production
+echo '
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: user1-RoleBinding
+  namespace: development
+subjects:
+  - kind: User
+    name: user1
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: user1-role
+  apiGroup: rbac.authorization.k8s.io
+---
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: user2-RoleBinding
+  namespace: production
+subjects:
+  - kind: User
+    name: user2
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: user2-role
+  apiGroup: rbac.authorization.k8s.io' | ku apply -f -
+ku get rb -n development
+ku get rolebinding -n development
+ku get rolebinding -n production
+
+openssl genrsa -out rayeez.key 2048
+openssl req -new -key rayeez.key -out rayeez.csr -subj "/CN=rayeez/O=clusteradmin"
+openssl x509 -req -in rayeez.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out rayeez.crt -days 365
+
+ls -al
+cat rayeez.crt
+cat rayeez.key 
+echo '
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: new-cluster-admin-role
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+#clusterRoleBinding
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: ClusterRole-rayeez
+subjects:
+  - kind: User
+    name: rayeez
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: new-cluster-admin-role
+  apiGroup: rbac.authorization.k8s.io ' | ku apply -f -
+ku get roles
+kubectl apply- f https://raw.githubusercontent.com/portainer/k8s/master/deploy/manifests/portainer/portainer-ee.yaml
+kubectl apply - f https://raw.githubusercontent.com/portainer/k8s/master/deploy/manifests/portainer/portainer-ee.yaml
+cd
+kubectl apply -f https://raw.githubusercontent.com/portainer/k8s/master/deploy/manifests/portainer/portainer.yaml
+kubens 
+kubens  portainer
+ku get pods
+ku get svc
+ku get svc -o wide

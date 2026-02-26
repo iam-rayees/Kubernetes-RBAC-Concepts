@@ -1,0 +1,122 @@
+step1: 
+copy keys for cluster creation.
+cd .ssh/
+ls -al ---->   ed12259 pub, pvt keys are generated
+-----------------------------------------------------------------
+step2:
+create namespaces development, production
+-----------------------------------------------------------------
+step3:
+now connect to control plane 
+
+find / -name kops-controller
+
+/etc/kubernetes/kops-controller
+
+look for kubernetes-ca.crt, kubernetes-ca.keys
+
+now copy these keys contents and go to management server
+and paste them under /tmp 
+ca.crt , ca.key 
+----------------------------------------------------------------------
+step 4:
+openssl genrsa -out user1.key 2048
+
+openssl req -new -key user1.key -out user1.csr -subj "/CN=user1/O=development"
+
+openssl x509 -req -in user1.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out user1.crt -days 365
+
+repeat same commands for user2 for production namespace
+
+these commands generates user1.crt, user1.key, user2.crt, user2.key certificates and keys
+-----------------------------------------------------------------------------------
+step 5:
+Now copy to root location /root of the control plane.
+
+--------------------------------------------------------------------------------------
+step 6:
+create config files for both users on master
+
+Now go to management server and copy contents of ~/.kube/config and paste them to vscode.
+
+for client cert and key write location of files 
+/root/user1.crt
+/root/user1.key
+
+now create USER1-CONFIG , USER2-CONFIG files in control plane node
+export KUBECONFIG=/root/USER1-CONFIG 
+
+Now run kubectl get pods command   ------>   It should give forbidden error
+
+repeat same for USER2 also , It should also give forbidden error when we rann
+kubectl get pods
+
+----------------------------------------------------------------------------------------------
+step 7:
+Now create roles, role binding for both the users through management server
+
+---------------------------------------------------------------------------------------------
+step 8:
+Now export KUBECONFIG=/root/USER1-CONFIG
+
+kubectl get pods  ----->   No resource in development namespace
+
+ku create deployment development-pods --image rayeez/kubegame:v2 
+
+ku get pods ---->   Found 1 pod is running
+
+ku get pods -n production   ----->   Gives forbidden error, user1 do not have access to pods in production namespace
+
+Similarly, 
+export KUBECONFIG=/root/USER2-CONFIG  
+No resources in production namespace
+
+ku create deployment production-pods --image nginx:latest --replicas 10
+ 
+ku get pods ---->  shows 10 pods
+
+ku get pods -n development  ---->  Gives forbidden error, user2 do not have access to pods in development namespace
+
+---------------------------------------------------------------------------------------------------------------------
+Now create admin user rayeez and provide him access for entire cluster
+
+openssl genrsa -out rayeez.key 2048
+openssl req -new -key rayeez.key -out rayeez.csr -subj "/CN=rayeez/O=clusteradmin"
+openssl x509 -req -in rayeez.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out rayeez.crt -days 365
+
+copy rayeez.crt, rayeez.key to control plane node
+now create kube config file(RAYEEZ-CONFIG) for rayeez (admin) user
+
+export KUBECONFIG=/root/RAYEEZ-CONFIG
+
+ku get pods   ----->  Gives forbiden error
+
+________________________________________________________________________________________________________________________
+Now create ClusterRole, ClusterRoleBinding for admin user through management server
+
+Now do in control plane
+ku get pods -----> no resources in default namespace
+
+ku get pods -n development   ---->   Shows one pod running in development namespace
+
+ku get pods -n production    ---->   shows 10 pods running in production namespace
+
+--------------------------------------------------------------------------------------------------------------------
+Now merge all users config files in one file:
+
+KUBECONFIG=USER1-CONFIG:USER2-CONFIG:RAYEEZ-CONFIG kubectl config view --merge --flatten > mixed-config.txt
+
+Now install kubectx tool using link in in control plane node for easily switching the contexts
+
+kubectx rayeez-context
+kubectx user1-context
+kubectx user2-context
+=========================================================================================================================
+
+Intalling portainer:
+go to portainer kubernetes github
+
+kubectl apply -f https://raw.githubusercontent.com/portainer/k8s/master/deploy/manifests/portainer/portainer.yaml  in management server
+
+now open port on control plane 30779
+now open https://<public-dns>:30779 on browser and access portainer dashboard
